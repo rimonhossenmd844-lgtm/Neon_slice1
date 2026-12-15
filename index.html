@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Neon Slice</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #05050d;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #ffffff;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-box {
+      background: rgba(12, 14, 28, 0.65);
+      border: 1px solid rgba(0, 245, 255, 0.25);
+      backdrop-filter: blur(8px);
+      border-radius: 14px;
+      padding: 10px 16px;
+      box-shadow: 0 0 20px rgba(0, 245, 255, 0.12);
+    }
+
+    .label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      color: #8be9fd;
+      opacity: 0.85;
+    }
+
+    .value {
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.15;
+      margin-top: 2px;
+      text-shadow: 0 0 12px rgba(0, 245, 255, 0.6);
+    }
+
+    .lives {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .life-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ff2a85;
+      box-shadow: 0 0 10px #ff2a85;
+      transition: transform 0.2s ease, opacity 0.2s ease, background 0.2s ease;
+    }
+
+    .life-dot.lost {
+      background: rgba(255, 255, 255, 0.15);
+      box-shadow: none;
+      transform: scale(0.75);
+      opacity: 0.4;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      background: radial-gradient(circle at center, rgba(10, 12, 26, 0.72) 0%, rgba(5, 5, 13, 0.92) 100%);
+      z-index: 20;
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .title {
+      font-size: clamp(40px, 9vw, 68px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #00f5ff, #b5179e, #ffbe0b, #00f5ff);
+      background-size: 250% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shine 4s linear infinite;
+      filter: drop-shadow(0 0 18px rgba(0, 245, 255, 0.35));
+      margin-bottom: 10px;
+    }
+
+    @keyframes shine {
+      to { background-position: 250% center; }
+    }
+
+    .subtitle {
+      max-width: 420px;
+      font-size: 15px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      margin-bottom: 24px;
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 26px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .stat-card {
+      background: rgba(20, 24, 46, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 12px 20px;
+      min-width: 120px;
+    }
+
+    .btn-play {
+      background: linear-gradient(135deg, #00f5ff, #3a86ff);
+      color: #05050d;
+      border: none;
+      border-radius: 999px;
+      padding: 15px 38px;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 28px rgba(0, 245, 255, 0.55);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-play:active {
+      transform: scale(0.95);
+    }
+
+    .sound-btn {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(15, 18, 36, 0.75);
+      color: #fff;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 25;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="hud-box">
+      <div class="label">Score</div>
+      <div class="value" id="scoreEl">0</div>
+      <div class="lives" id="livesEl">
+        <span class="life-dot"></span>
+        <span class="life-dot"></span>
+        <span class="life-dot"></span>
+      </div>
+    </div>
+
+    <div class="hud-box" style="text-align: right;">
+      <div class="label">Best</div>
+      <div class="value" id="bestEl">0</div>
+      <div class="label" id="comboHint" style="margin-top: 6px; color: #ffbe0b;">Swipe to Slice</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="startScreen">
+    <h1 class="title">Neon Slice</h1>
+    <p class="subtitle">
+      Swipe across glowing neon targets to slice them and build combos. Avoid red mines and don't let targets drop!
+    </p>
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="label">Best Score</div>
+        <div class="value" id="startBestEl">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Target</div>
+        <div class="value" style="color: #00f5ff;">+10</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Bomb</div>
+        <div class="value" style="color: #ff2a85;">💀</div>
+      </div>
+    </div>
+    <button class="btn-play" id="startBtn">Start Game</button>
+  </div>
+
+  <div class="overlay hidden" id="gameOverScreen">
+    <h1 class="title" style="font-size: clamp(34px, 8vw, 56px);">Game Over</h1>
+    <p class="subtitle" id="gameOverReason">Out of lives!</p>
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="label">Score</div>
+        <div class="value" id="finalScoreEl">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Best</div>
+        <div class="value" id="finalBestEl" style="color: #ffbe0b;">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Max Combo</div>
+        <div class="value" id="maxComboEl" style="color: #00f5ff;">0x</div>
+      </div>
+    </div>
+    <button class="btn-play" id="restartBtn">Play Again</button>
+  </div>
+
+  <button class="sound-btn" id="soundBtn" title="Toggle Sound">🔊</button>
+  <canvas id="gameCanvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const scoreEl = document.getElementById("scoreEl");
+    const bestEl = document.getElementById("bestEl");
+    const startBestEl = document.getElementById("startBestEl");
+    const finalScoreEl = document.getElementById("finalScoreEl");
+    const finalBestEl = document.getElementById("finalBestEl");
+    const maxComboEl = document.getElementById("maxComboEl");
+    const gameOverReason = document.getElementById("gameOverReason");
+    const comboHint = document.getElementById("comboHint");
+    const livesDots = Array.from(document.querySelectorAll(".life-dot"));
+
+    const startScreen = document.getElementById("startScreen");
+    const gameOverScreen = document.getElementById("gameOverScreen");
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const soundBtn = document.getElementById("soundBtn");
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    // Sound effects using Web Audio API (no external files needed)
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playTone(freq, endFreq, duration, type = "sine", gainVal = 0.12) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      } catch (_) {}
+    }
+
+    soundBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? "🔊" : "🔇";
+    });
+
+    const BEST_KEY = "neon_slice_best_v1";
+    let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+    updateBestUI();
+
+    function updateBestUI() {
+      bestEl.textContent = bestScore;
+      startBestEl.textContent = bestScore;
+      finalBestEl.textContent = bestScore;
+    }
+
+    const NEON_COLORS = ["#00f5ff", "#ffbe0b", "#38b000", "#ff7b00", "#c77dff"];
+
+    let state = "menu"; // "menu" | "playing" | "gameover"
+    let score = 0;
+    let lives = 3;
+    let combo = 0;
+    let maxCombo = 0;
+    let comboTimer = 0;
+    let spawnTimer = 0;
+    let flashAlpha = 0;
+    let shakeTime = 0;
+
+    const entities = [];
+    const halves = [];
+    const particles = [];
+    const popups = [];
+    const trail = [];
+
+    let pointerDown = false;
+    let lastPoint = null;
+
+    function addTrailPoint(x, y) {
+      trail.push({ x, y, life: 1 });
+      if (trail.length > 26) trail.shift();
+    }
+
+    function onPointerDown(e) {
+      const x = e.clientX;
+      const y = e.clientY;
+      pointerDown = true;
+      lastPoint = { x, y };
+      addTrailPoint(x, y);
+      if (state === "playing") {
+        checkSliceSegment(x, y, x, y);
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!pointerDown) return;
+      const x = e.clientX;
+      const y = e.clientY;
+      addTrailPoint(x, y);
+      if (state === "playing" && lastPoint) {
+        checkSliceSegment(lastPoint.x, lastPoint.y, x, y);
+      }
+      lastPoint = { x, y };
+    }
+
+    function onPointerUp() {
+      pointerDown = false;
+      lastPoint = null;
+    }
+
+    canvas.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      const projX = x1 + t * dx;
+      const projY = y1 + t * dy;
+      return Math.hypot(px - projX, py - projY);
+    }
+
+    function updateLivesUI() {
+      livesDots.forEach((dot, idx) => {
+        dot.classList.toggle("lost", idx >= lives);
+      });
+    }
+
+    function spawnBurst(x, y, color, count = 16) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+        const speed = 90 + Math.random() * 260;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 2.5 + Math.random() * 4,
+          color,
+          life: 1,
+          decay: 1.4 + Math.random() * 1.1
+        });
+      }
+    }
+
+    function addPopup(x, y, text, color) {
+      popups.push({ x, y, text, color, life: 1 });
+    }
+
+    function spawnWave() {
+      const difficulty = Math.min(1.8, 1 + score / 250);
+      const count = Math.random() < 0.35 ? 3 : Math.random() < 0.65 ? 2 : 1;
+
+      for (let i = 0; i < count; i++) {
+        const isBomb = score >= 30 && Math.random() < 0.22;
+        const radius = isBomb ? 24 : 26 + Math.random() * 8;
+        const x = width * (0.15 + Math.random() * 0.7);
+        const y = height + radius + 10;
+
+        const targetPeakY = height * (0.16 + Math.random() * 0.34);
+        const gravity = 820 * difficulty;
+        const travelDist = Math.max(160, y - targetPeakY);
+        const vy = -Math.sqrt(2 * gravity * travelDist);
+        const vx = ((width * 0.5 - x) * 0.55) + (Math.random() - 0.5) * 160;
+
+        const color = isBomb
+          ? "#ff2a85"
+          : NEON_COLORS[Math.floor(Math.random() * NEON_COLORS.length)];
+
+        entities.push({
+          x,
+          y,
+          vx,
+          vy,
+          gravity,
+          radius,
+          angle: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 5,
+          isBomb,
+          color,
+          sides: isBomb ? 0 : [3, 4, 5, 6][Math.floor(Math.random() * 4)],
+          sliced: false
+        });
+      }
+    }
+
+    function checkSliceSegment(x1, y1, x2, y2) {
+      const moveSpeed = Math.hypot(x2 - x1, y2 - y1);
+      for (const ent of entities) {
+        if (ent.sliced) continue;
+        const d = distToSegment(ent.x, ent.y, x1, y1, x2, y2);
+        if (d <= ent.radius + 14) {
+          ent.sliced = true;
+
+          if (ent.isBomb) {
+            playTone(160, 45, 0.35, "sawtooth", 0.22);
+            flashAlpha = 0.65;
+            shakeTime = 0.35;
+            spawnBurst(ent.x, ent.y, "#ff2a85", 28);
+            endGame("Hit a neon bomb!");
+            return;
+          }
+
+          combo += 1;
+          if (combo > maxCombo) maxCombo = combo;
+          comboTimer = 0.85;
+
+          const bonus = combo >= 3 ? combo * 5 : 0;
+          const gained = 10 + bonus;
+          score += gained;
+          scoreEl.textContent = score;
+
+          if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem(BEST_KEY, String(bestScore));
+            updateBestUI();
+          }
+
+          if (combo >= 2) {
+            comboHint.textContent = `${combo}x Combo!`;
+            addPopup(ent.x, ent.y - 12, `+${gained} (${combo}x)`, "#ffbe0b");
+          } else {
+            comboHint.textContent = "Nice Slice!";
+            addPopup(ent.x, ent.y - 12, `+${gained}`, ent.color);
+          }
+
+          playTone(420 + Math.min(600, combo * 70), 820, 0.11, "triangle", 0.14);
+          spawnBurst(ent.x, ent.y, ent.color, 18);
+
+          const sliceAngle = Math.atan2(y2 - y1, x2 - x1) || Math.random() * Math.PI;
+          for (const dir of [-1, 1]) {
+            halves.push({
+              x: ent.x,
+              y: ent.y,
+              vx: ent.vx - Math.sin(sliceAngle) * dir * 130,
+              vy: ent.vy - Math.abs(Math.cos(sliceAngle)) * 60 + dir * 40,
+              gravity: ent.gravity,
+              radius: ent.radius * 0.88,
+              angle: ent.angle,
+              rotSpeed: dir * 6,
+              color: ent.color,
+              sides: ent.sides,
+              alpha: 1
+            });
+          }
+        }
+      }
+
+      if (moveSpeed > 28 && Math.random() < 0.25) {
+        playTone(640, 960, 0.05, "sine", 0.04);
+      }
+    }
+
+    function loseLife(reasonText) {
+      if (state !== "playing") return;
+      lives -= 1;
+      updateLivesUI();
+      shakeTime = 0.2;
+      playTone(240, 110, 0.2, "sawtooth", 0.14);
+      if (lives <= 0) {
+        endGame(reasonText);
+      }
+    }
+
+    function startGame() {
+      score = 0;
+      lives = 3;
+      combo = 0;
+      maxCombo = 0;
+      comboTimer = 0;
+      spawnTimer = 0.35;
+      flashAlpha = 0;
+      shakeTime = 0;
+
+      entities.length = 0;
+      halves.length = 0;
+      particles.length = 0;
+      popups.length = 0;
+
+      scoreEl.textContent = "0";
+      comboHint.textContent = "Swipe to Slice";
+      updateLivesUI();
+
+      startScreen.classList.add("hidden");
+      gameOverScreen.classList.add("hidden");
+      state = "playing";
+      playTone(360, 620, 0.16, "triangle", 0.12);
+    }
+
+    function endGame(reason) {
+      if (state === "gameover") return;
+      state = "gameover";
+      gameOverReason.textContent = reason;
+      finalScoreEl.textContent = score;
+      maxComboEl.textContent = `${maxCombo}x`;
+      updateBestUI();
+      gameOverScreen.classList.remove("hidden");
+    }
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+
+    function drawPoly(x, y, r, sides, angle, color, isBomb) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 18;
+
+      if (isBomb) {
+        ctx.fillStyle = "#1a0814";
+        ctx.strokeStyle = "#ff2a85";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = "#ffbe0b";
+        ctx.lineWidth = 2.5;
+        const s = r * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(-s, -s);
+        ctx.lineTo(s, s);
+        ctx.moveTo(s, -s);
+        ctx.lineTo(-s, s);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(12, 18, 36, 0.72)";
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i < sides; i++) {
+          const a = (Math.PI * 2 * i) / sides;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawBackgroundGrid() {
+      ctx.fillStyle = "#05050d";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.strokeStyle = "rgba(0, 245, 255, 0.05)";
+      ctx.lineWidth = 1;
+      const step = 48;
+      for (let x = 0; x < width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+    }
+
+    function drawBladeTrail() {
+      if (trail.length < 2) return;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      for (let i = 1; i < trail.length; i++) {
+        const p0 = trail[i - 1];
+        const p1 = trail[i];
+        const ratio = (i / trail.length) * p1.life;
+        ctx.strokeStyle = `rgba(0, 245, 255, ${ratio * 0.9})`;
+        ctx.shadowColor = "#00f5ff";
+        ctx.shadowBlur = 16 * ratio;
+        ctx.lineWidth = Math.max(1.5, 11 * ratio);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      ctx.save();
+      if (shakeTime > 0) {
+        shakeTime = Math.max(0, shakeTime - dt);
+        const mag = shakeTime * 28;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      drawBackgroundGrid();
+
+      if (state === "playing") {
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnWave();
+          const pace = Math.max(0.55, 1.35 - score / 450);
+          spawnTimer = pace + Math.random() * 0.35;
+        }
+
+        if (combo > 0) {
+          comboTimer -= dt;
+          if (comboTimer <= 0) {
+            combo = 0;
+            comboHint.textContent = "Swipe to Slice";
+          }
+        }
+      }
+
+      for (let i = entities.length - 1; i >= 0; i--) {
+        const ent = entities[i];
+        ent.vy += ent.gravity * dt;
+        ent.x += ent.vx * dt;
+        ent.y += ent.vy * dt;
+        ent.angle += ent.rotSpeed * dt;
+
+        if (ent.x < ent.radius + 10) {
+          ent.x = ent.radius + 10;
+          ent.vx = Math.abs(ent.vx);
+        } else if (ent.x > width - ent.radius - 10) {
+          ent.x = width - ent.radius - 10;
+          ent.vx = -Math.abs(ent.vx);
+        }
+
+        if (!ent.sliced) {
+          drawPoly(ent.x, ent.y, ent.radius, ent.sides, ent.angle, ent.color, ent.isBomb);
+        }
+
+        if (ent.y > height + ent.radius + 45 && ent.vy > 0) {
+          const missedTarget = !ent.sliced && !ent.isBomb && state === "playing";
+          entities.splice(i, 1);
+          if (missedTarget) {
+            loseLife("Missed a neon target!");
+          }
+        }
+      }
+
+      for (let i = halves.length - 1; i >= 0; i--) {
+        const h = halves[i];
+        h.vy += h.gravity * dt;
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+        h.angle += h.rotSpeed * dt;
+        h.alpha -= dt * 1.3;
+
+        if (h.alpha <= 0 || h.y > height + 80) {
+          halves.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, h.alpha);
+        drawPoly(h.x, h.y, h.radius, h.sides, h.angle, h.color, false);
+        ctx.restore();
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 320 * dt;
+        p.life -= p.decay * dt;
+
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y -= 55 * dt;
+        pop.life -= dt * 1.4;
+        if (pop.life <= 0) {
+          popups.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pop.life);
+        ctx.font = "800 18px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = pop.color;
+        ctx.shadowColor = pop.color;
+        ctx.shadowBlur = 12;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+
+      for (let i = trail.length - 1; i >= 0; i--) {
+        trail[i].life -= dt * 5.5;
+        if (trail[i].life <= 0) trail.splice(i, 1);
+      }
+
+      drawBladeTrail();
+
+      if (flashAlpha > 0) {
+        flashAlpha = Math.max(0, flashAlpha - dt * 1.8);
+        ctx.fillStyle = `rgba(255, 42, 133, ${flashAlpha})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+  </html>
